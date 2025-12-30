@@ -45,6 +45,16 @@ lines_t read_input(int day, bool practice)
     return read_lines(buf);
 }
 
+lines_t* clone_lines(lines_t* lines)
+{
+    lines_t* new_lines = (lines_t*)malloc(sizeof(*new_lines));
+    new_lines->count = lines->count;
+    new_lines->lines = (char**)malloc(sizeof(*new_lines->lines) * lines->count);
+    for (int i = 0; i < lines->count; i++)
+        new_lines->lines[i] = strdup(lines->lines[i]);
+    return new_lines;
+}
+
 int parse_rotation(char* line)
 {
     int count = atoi(line + 1);
@@ -186,7 +196,7 @@ int64_t highest_joltage_12(char* str, int remaining_pos, int64_t current_sum)
     char* highest_pos = str;
     for (char* c = str; c[0] != '\0' && (int)strlen(c) >= remaining_pos; c++) {
         int64_t current_num = *c - '0';
-        if(current_num > highest_num) {
+        if (current_num > highest_num) {
             highest_num = current_num;
             highest_pos = c;
         }
@@ -197,7 +207,7 @@ int64_t highest_joltage_12(char* str, int remaining_pos, int64_t current_sum)
 
 void day3(void)
 {
-    lines_t lines = read_input(3, false);
+    lines_t lines = read_input(3, true);
     int total_joltage = 0;
     int64_t total_joltage_12 = 0;
     for (int i = 0; i < lines.count; i++) {
@@ -212,11 +222,78 @@ void day3(void)
     printf("Summed joltage (part 2): %llu\n", total_joltage_12);
 }
 
+int n_adjacent(lines_t* lines, int row, int col)
+{
+    int count = 0;
+    for (int r = row - 1; r <= row + 1; r++) {
+        for (int c = col - 1; c <= col + 1; c++) {
+            if (r == row && c == col)
+                continue;
+            if (r < 0 || r >= lines->count)
+                continue;
+            if (c < 0 || c >= (int)strlen(lines->lines[0]))
+                continue;
+
+            char chr = lines->lines[r][c];
+            if (chr == '@')
+                count++;
+        }
+    }
+    return count;
+}
+
+typedef struct {
+    int r;
+    int c;
+} row_col_t;
+
+int remove_paper(lines_t* lines)
+{
+    row_col_t* removals = (row_col_t*)calloc(lines->count * strlen(lines->lines[0]), sizeof(*removals));
+    int removals_count = 0;
+
+    for (int i = 0; i < lines->count; i++) {
+        for (int j = 0; j < (int)strlen(lines->lines[0]); j++) {
+            if (lines->lines[i][j] == '@') {
+                int adj = n_adjacent(lines, i, j);
+                if (adj < 4) {
+                    removals[removals_count++] = (row_col_t) { .r = i, .c = j };
+                }
+            }
+        }
+    }
+
+    // Process the removals afterwards.
+    for(int i = 0; i < removals_count; i++) {
+        row_col_t rc = removals[i];
+        lines->lines[rc.r][rc.c] = 'x';
+    }
+
+    free(removals);
+    return removals_count;
+}
+
+void day4(void)
+{
+    lines_t lines = read_input(4, false);
+
+    int n_accessible = remove_paper(&lines);
+    int n_removed = -1;
+    int total_removed = n_accessible;
+
+    while((n_removed = remove_paper(&lines)) != 0)
+        total_removed += n_removed;
+
+    printf("Total accessible papers (part 1): %d\n", n_accessible);
+    printf("Total removed papers (part 2): %d\n", total_removed);
+}
+
 int main(void)
 {
     printf("Hello world!\n");
     // day1();
     // day2();
-    day3();
+    // day3();
+    day4();
     return 0;
 }
