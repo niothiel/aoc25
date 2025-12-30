@@ -607,17 +607,18 @@ bool connection_is_already_connected(connection_t* connections, int connections_
     return false;
 }
 
-int circuit_compare(const void* a, const void* b) {
+int circuit_compare(const void* a, const void* b)
+{
     circuit_t* a_c = (circuit_t*)a;
     circuit_t* b_c = (circuit_t*)b;
-    
+
     return b_c->position_count - a_c->position_count;
 }
 
 void day8(void)
 {
     bool is_practice = false;
-    int shortest_connections_count = is_practice ? 10 : 1000; 
+    int shortest_connections_count = is_practice ? 10 : 1000;
     lines_t lines = read_input(8, is_practice);
     position_t* positions = (position_t*)calloc(lines.count, sizeof(*positions));
     circuit_t* circuits = (circuit_t*)calloc(lines.count, sizeof(*positions));
@@ -658,15 +659,14 @@ void day8(void)
         connections[connections_count++] = (connection_t) { .a_index = best_a_pos, .b_index = best_b_pos };
         circuit_merge_by_index(circuits, lines.count, best_a_pos, best_b_pos);
     }
-    
+
     qsort(circuits, lines.count, sizeof(*circuits), circuit_compare);
     int total = 1;
-    for(int i = 0; i < 3; i++) {
+    for (int i = 0; i < 3; i++)
         total *= circuits[i].position_count;
-    }
     printf("Three largest circuit multiplied (part 1): %d\n", total);
-    
-    while(true) {
+
+    while (true) {
         // Find the two positions to merge assuming they aren't already directly connected.
         uint64_t best_distance = 9999999999999;
         int best_a_pos = -1;
@@ -683,7 +683,7 @@ void day8(void)
                 }
             }
         }
-        
+
         // Mark the direct connection and merge the circuits (if they aren't on the same circuit).
         position_t* i_pos = &positions[best_a_pos];
         position_t* j_pos = &positions[best_b_pos];
@@ -692,20 +692,288 @@ void day8(void)
             i_pos->x, i_pos->y, i_pos->z, best_a_pos, j_pos->x, j_pos->y, j_pos->z, best_b_pos, best_distance);
         connections[connections_count++] = (connection_t) { .a_index = best_a_pos, .b_index = best_b_pos };
         circuit_merge_by_index(circuits, lines.count, best_a_pos, best_b_pos);
-        
+
         int active_circuit_count = 0;
-        for(int i = 0; i < lines.count; i++)
-            if(circuits[i].position_count > 0)
+        for (int i = 0; i < lines.count; i++)
+            if (circuits[i].position_count > 0)
                 active_circuit_count++;
         printf("Active circuit count: %d\n", active_circuit_count);
-        if(active_circuit_count == 1)
+        if (active_circuit_count == 1)
             break;
     }
-    
+
     connection_t last_conn = connections[connections_count - 1];
     uint64_t mult = positions[last_conn.a_index].x * positions[last_conn.b_index].x;
     printf("Last connection made was: %d to %d\n", last_conn.a_index, last_conn.b_index);
     printf("Last two junction boxes multiplied (part 2): %llu\n", mult);
+}
+
+typedef struct {
+    int x;
+    int y;
+} position2_t;
+
+typedef struct {
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
+} color_t;
+
+bool is_valid_line(int a_x, int a_y, int b_x, int b_y, uint8_t** board)
+{
+    int outside_color = 200;
+    int x_min = a_x > b_x ? b_x : a_x;
+    int x_max = a_x > b_x ? a_x : b_x;
+    int y_min = a_y > b_y ? b_y : a_y;
+    int y_max = a_y > b_y ? a_y : b_y;
+    for (int i = x_min; i <= x_max; i++)
+        for (int j = y_min; j <= y_max; j++)
+            if (board[i][j] == outside_color)
+                return false;
+    return true;
+}
+
+bool is_valid_rect(position2_t* a, position2_t* b, uint8_t** board)
+{
+    int x_min = a->x > b->x ? b->x : a->x;
+    int x_max = a->x > b->x ? a->x : b->x;
+    int y_min = a->y > b->y ? b->y : a->y;
+    int y_max = a->y > b->y ? a->y : b->y;
+
+    // Account for the initial border from flood-filling.
+    x_min += 2;
+    x_max += 2;
+    y_min += 2;
+    y_max += 2;
+
+    if (!is_valid_line(x_min, y_min, x_min, y_max, board))
+        return false; // left \/
+    if (!is_valid_line(x_max, y_min, x_min, y_max, board))
+        return false; // right \/
+    if (!is_valid_line(x_min, y_min, x_max, y_min, board))
+        return false; // top ->
+    if (!is_valid_line(x_min, y_max, x_max, y_max, board))
+        return false; // bottom ->
+
+    return true;
+}
+
+void draw_line(uint8_t** board, position2_t a, position2_t b, uint8_t color)
+{
+    if (a.x == b.x) {
+        int y_min = a.y > b.y ? b.y : a.y;
+        int y_max = a.y > b.y ? a.y : b.y;
+        for (int y = y_min; y <= y_max; y++) {
+            board[a.x][y] = color;
+        }
+    } else if (a.y == b.y) {
+        int x_min = a.x > b.x ? b.x : a.x;
+        int x_max = a.x > b.x ? a.x : b.x;
+        for (int x = x_min; x <= x_max; x++) {
+            board[x][a.y] = color;
+        }
+    }
+}
+
+typedef struct position_node_t {
+    position2_t pos;
+    struct position_node_t* next;
+} position_node_t;
+
+void flood_fill(uint8_t** board, int board_width, int board_height, int x, int y, uint8_t original_color, uint8_t fill_color)
+{
+    position_node_t* queue = (position_node_t*)calloc(1, sizeof(*queue));
+    queue->pos = (position2_t) { x, y };
+
+    while (queue != NULL) {
+        position2_t pos = queue->pos;
+        board[pos.x][pos.y] = fill_color;
+        for (int i = pos.x - 1; i <= pos.x + 1; i++) {
+            for (int j = pos.y - 1; j <= pos.y + 1; j++) {
+                if (i < 0 || i >= board_width || j < 0 || j >= board_height)
+                    continue;
+                if (x == i && y == j)
+                    continue;
+                uint8_t cur_color = board[i][j];
+                if (cur_color == original_color) {
+                    board[i][j] = fill_color;
+                    // printf("Adding position: %d %d\n", i, j);
+                    position_node_t* p = queue;
+                    while (p->next != NULL)
+                        p = p->next;
+                    p->next = (position_node_t*)calloc(1, sizeof(*p));
+                    p->next->pos = (position2_t) { i, j };
+                }
+            }
+        }
+        queue = queue->next;
+    }
+}
+
+void draw_rect(uint8_t** board, position2_t a, position2_t b, uint8_t color)
+{
+    int x_min = a.x > b.x ? b.x : a.x;
+    int x_max = a.x > b.x ? a.x : b.x;
+    int y_min = a.y > b.y ? b.y : a.y;
+    int y_max = a.y > b.y ? a.y : b.y;
+
+    draw_line(board, (position2_t) { .x = x_min, .y = y_min }, (position2_t) { .x = x_min, .y = y_max }, color);
+    draw_line(board, (position2_t) { .x = x_min, .y = y_min }, (position2_t) { .x = x_max, .y = y_min }, color);
+    draw_line(board, (position2_t) { .x = x_max, .y = y_min }, (position2_t) { .x = x_max, .y = y_max }, color);
+    draw_line(board, (position2_t) { .x = x_min, .y = y_max }, (position2_t) { .x = x_max, .y = y_max }, color);
+}
+
+uint8_t** build_board(position2_t* positions, int positions_count, int* width_out, int* height_out)
+{
+    // Calculate the ranges.
+    int x_max = 0;
+    int y_max = 0;
+    for (int i = 0; i < positions_count; i++) {
+        position2_t p = positions[i];
+        if (p.x > x_max)
+            x_max = p.x;
+        if (p.y > y_max)
+            y_max = p.y;
+    }
+
+    // Initialize everything to zero.
+    int width = x_max + 1 + 4;
+    int height = y_max + 1 + 4;
+    uint8_t** board = (uint8_t**)calloc(width, sizeof(*board));
+    for (int n = 0; n < width; n++) {
+        board[n] = (uint8_t*)calloc(height, sizeof(*board[n]));
+    }
+
+    // Draw the borders as full white.
+    position2_t p = positions[0];
+    p.x += 2;
+    p.y += 2;
+    for (int i = 1; i < positions_count + 1; i++) {
+        position2_t q = positions[i % positions_count];
+        q.x += 2;
+        q.y += 2;
+
+        draw_line(board, p, q, 255);
+        p = q;
+    }
+
+    // Flood-fill in the outside area to a lighter gray.
+    flood_fill(board, width, height, 0, 0, 0, 200);
+    *width_out = width;
+    *height_out = height;
+    return board;
+}
+
+void write_board(uint8_t** board, int width, int height)
+{
+    FILE* f = fopen("board.pbm", "w");
+    fprintf(f, "P2\n");
+    fprintf(f, "# Board state for Day 9\n");
+    fprintf(f, "%d %d\n", width, height);
+    fprintf(f, "255\n");
+    for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+            fprintf(f, "%d\n", board[x][y]);
+        }
+    }
+
+    fclose(f);
+}
+
+int compare_ints(const void* a, const void* b)
+{
+    int* a_i = (int*)a;
+    int* b_i = (int*)b;
+    return *a_i - *b_i;
+}
+
+int atlas_index_for_value(int* atlas, int atlas_count, int value)
+{
+    for (int i = 0; i < atlas_count; i++)
+        if (atlas[i] == value)
+            return i;
+    printf("Couldn't find an index for value: %d\n", value);
+    exit(1);
+}
+
+void day9(void)
+{
+    lines_t lines = read_input(9, false);
+    position2_t* positions = (position2_t*)calloc(lines.count, sizeof(*positions));
+
+    for (int i = 0; i < lines.count; i++) {
+        char* x_str = strtok(lines.lines[i], ",");
+        char* y_str = strtok(NULL, ",");
+        positions[i].x = atoi(x_str);
+        positions[i].y = atoi(y_str);
+    }
+    int board_width = -1;
+    int board_height = -1;
+
+    // Build an atlas for easier space lookups.
+    int* x_atlas = (int*)calloc(lines.count, sizeof(*x_atlas));
+    int* y_atlas = (int*)calloc(lines.count, sizeof(*y_atlas));
+    for (int i = 0; i < lines.count; i++) {
+        x_atlas[i] = positions[i].x;
+        y_atlas[i] = positions[i].y;
+    }
+    qsort(x_atlas, lines.count, sizeof(*x_atlas), compare_ints);
+    qsort(y_atlas, lines.count, sizeof(*y_atlas), compare_ints);
+    int x_atlas_count = 0;
+    int y_atlas_count = 0;
+    for (int i = 1; i < lines.count; i++) {
+        if (x_atlas[i] != x_atlas[x_atlas_count])
+            x_atlas[++x_atlas_count] = x_atlas[i];
+        if (y_atlas[i] != y_atlas[y_atlas_count])
+            y_atlas[++y_atlas_count] = y_atlas[i];
+    }
+    x_atlas_count++;
+    y_atlas_count++;
+
+    printf("X Atlas:\n");
+    for (int i = 0; i < x_atlas_count; i++)
+        printf("%3d: %6d\n", i, x_atlas[i]);
+    printf("Y Atlas:\n");
+    for (int i = 0; i < y_atlas_count; i++)
+        printf("%3d: %6d\n", i, y_atlas[i]);
+
+    position2_t* positions_compressed = (position2_t*)calloc(lines.count, sizeof(*positions));
+    for (int i = 0; i < lines.count; i++) {
+        int x_idx = atlas_index_for_value(x_atlas, x_atlas_count, positions[i].x);
+        int y_idx = atlas_index_for_value(y_atlas, y_atlas_count, positions[i].y);
+        positions_compressed[i] = (position2_t) { x_idx, y_idx };
+    }
+    uint8_t** board = build_board(positions_compressed, lines.count, &board_width, &board_height);
+
+    int64_t largest_area = 0;
+    int64_t largest_area_constrained = 0;
+    position2_t best_const_a;
+    position2_t best_const_b;
+    for (int i = 0; i < lines.count; i++) {
+        for (int j = i + 1; j < lines.count; j++) {
+            position2_t actual_pos_i = { x_atlas[positions_compressed[i].x], y_atlas[positions_compressed[i].y] };
+            position2_t actual_pos_j = { x_atlas[positions_compressed[j].x], y_atlas[positions_compressed[j].y] };
+            int64_t area = (llabs(actual_pos_i.x - actual_pos_j.x) + 1) * (llabs(actual_pos_i.y - actual_pos_j.y) + 1);
+            if (area > largest_area)
+                largest_area = area;
+            if (area > largest_area_constrained && is_valid_rect(&positions_compressed[i], &positions_compressed[j], board)) {
+                printf("Found new best area: %lld at %d, %d -> %d, %d\n", area, actual_pos_i.x, actual_pos_i.y, actual_pos_j.x, actual_pos_j.y);
+                largest_area_constrained = area;
+                best_const_a = positions_compressed[i];
+                best_const_b = positions_compressed[j];
+            }
+        }
+    }
+
+    printf("Largest area is (part 1): %lld\n", largest_area);
+    best_const_a.x += 2;
+    best_const_b.x += 2;
+    best_const_a.y += 2;
+    best_const_b.y += 2;
+
+    draw_rect(board, best_const_a, best_const_b, 80);
+    write_board(board, board_width, board_height);
+    printf("Largest red-green area is (part 2): %lld\n", largest_area_constrained);
 }
 
 int main(void)
@@ -718,6 +986,7 @@ int main(void)
     // day5();
     // day6();
     // day7();
-    day8();
+    // day8();
+    day9();
     return 0;
 }
