@@ -1288,6 +1288,102 @@ void day11(void)
     printf("Paths with dac and fft (part 2): %lld\n", total_pt2);
 }
 
+typedef struct {
+    char** lines;
+    int lines_count;
+} shape_t;
+
+typedef struct {
+    int width;
+    int length;
+    int* shape_quantities;
+} region_t;
+
+int shape_area(shape_t* shape) {
+    int sum = 0;
+    for(int i = 0; i < shape->lines_count; i++) {
+        for(char* c = shape->lines[i]; *c; c++) {
+            if(*c == '#') sum++;
+        }
+    }
+    return sum;
+}
+
+void day12(void)
+{
+    lines_t lines = read_input(12, false);
+    
+    shape_t* shapes = (shape_t*)calloc(100, sizeof(*shapes));
+    int shapes_count = 0;
+    region_t* regions = (region_t*)calloc(2000, sizeof(*regions));
+    int regions_count = 0;
+    
+    int shape_idx = -1;
+    bool parsing_shape = false;
+    for(int i = 0; i < lines.count; i++) {
+        char* line = lines.lines[i];
+        if(line[0] == '\n' || line[0] == '\0') {
+            // It's a newline, skip it.
+            if(parsing_shape) {
+                parsing_shape = false;
+                shapes_count++;
+            }
+        } 
+        else if(line[strlen(line) - 1] == ':') {
+            // It's a new shape index
+            char* shape_idx_str = strdup(line);
+            shape_idx_str[strlen(shape_idx_str) - 1] = '\0';
+            shape_idx = atoi(shape_idx_str);
+            parsing_shape = true;
+        } else if(strchr(line, 'x') != NULL) {
+            // It's a region.
+            char* x_pos = strchr(line, 'x');
+            x_pos[0] = '\0';
+            region_t* region = &regions[regions_count];
+            region->width = atoi(line);
+            char* width_end = NULL;
+            region->length = strtol(x_pos + 1, &width_end, 10);
+            region->shape_quantities = (int*)calloc(shapes_count, sizeof(*region->shape_quantities));
+            int shape_quantity_idx = 0;
+            for(char* n_str = strtok(width_end + 1, " "); n_str; n_str = strtok(NULL, " ")) {
+                region->shape_quantities[shape_quantity_idx++] = atoi(n_str);
+            }
+            regions_count++;
+        } else {
+            // It's part of the shape.
+            shape_t* shape = &shapes[shape_idx];
+            if(shape->lines == NULL)
+                shape->lines = (char**)calloc(3, sizeof(*shape->lines));
+            shape->lines[shape->lines_count++] = line;
+        }
+    }
+    
+    int fits_as_box = 0;
+    int does_not_fit = 0;
+    int uncertain = 0;
+    for(int ri = 0; ri < regions_count; ri++) {
+        region_t* region = &regions[ri];
+        int total_shape_area = 0;
+        int region_shapes_count = 0;
+        for(int si = 0; si < shapes_count; si++) {
+            int shape_quantity = region->shape_quantities[si];
+            region_shapes_count += shape_quantity;
+            total_shape_area += shape_quantity * shape_area(&shapes[si]);
+        }
+        int total_region_area = region->length * region->width;
+        int boxes_count = region->width / 3 * region->length / 3;
+        if(region_shapes_count <= boxes_count) {
+            fits_as_box++;
+        } else if (total_shape_area > total_region_area) {
+            does_not_fit++;
+        } else {
+            uncertain++;
+        }
+    }
+    
+    printf("Classified boxes: fit: %d, does not fit: %d, uncertain: %d\n", fits_as_box, does_not_fit, uncertain);
+}
+
 int main(void)
 {
     printf("Hello world!\n");
@@ -1301,6 +1397,7 @@ int main(void)
     // day8();
     // day9();
     // day10();
-    day11();
+    // day11();
+    day12();
     return 0;
 }
