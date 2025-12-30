@@ -1,0 +1,219 @@
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct
+{
+    char** lines;
+    int count;
+} lines_t;
+
+void fatal(char* message)
+{
+    fprintf(stderr, "%s", message);
+    exit(1);
+}
+
+lines_t read_lines(char* filename)
+{
+    FILE* f = fopen(filename, "r");
+    if (f == NULL)
+        fatal("Could not open file\n");
+
+    lines_t lines = { 0 };
+    lines.lines = (char**)calloc(10000, sizeof(*lines.lines));
+
+    size_t line_size = 0;
+    ssize_t linelen = 0;
+
+    while ((linelen = getline(&lines.lines[lines.count], &line_size, f)) > 0) {
+        char* line = lines.lines[lines.count];
+        if (line[linelen - 1] == '\n')
+            line[linelen - 1] = '\0';
+        lines.count++;
+    }
+
+    return lines;
+}
+
+lines_t read_input(int day, bool practice)
+{
+    char buf[256];
+    snprintf(buf, 256, "input/%d_%s.txt", day, practice ? "practice" : "real");
+    return read_lines(buf);
+}
+
+int parse_rotation(char* line)
+{
+    int count = atoi(line + 1);
+    if (line[0] == 'L')
+        count = -count;
+    return count;
+}
+
+void day1(void)
+{
+    int dial_position = 50;
+    int zero_count = 0;
+    int turn_zero_count = 0;
+
+    lines_t lines = read_input(1, false);
+    for (int i = 0; i < lines.count; i++) {
+        printf("Dial position: %d\n", dial_position);
+        char* line = lines.lines[i];
+        int rotation = parse_rotation(line);
+
+        bool to_left = rotation < 0;
+        if (rotation < 0)
+            rotation = -rotation;
+
+        for (int i = 0; i < rotation; i++) {
+            if (to_left)
+                dial_position--;
+            else
+                dial_position++;
+
+            if ((dial_position % 100) == 0)
+                turn_zero_count++;
+        }
+
+        printf("Dial after rotation: %d\n", dial_position);
+
+        if ((dial_position % 100) == 0)
+            zero_count++;
+    }
+
+    printf("Final zero count is: %d\n", zero_count);
+    printf("Final zero count (w/ turns) is: %d\n", turn_zero_count);
+}
+
+bool is_repeated_number(long i)
+{
+    char buf[128];
+    snprintf(buf, 128, "%ld", i);
+    int len = strlen(buf);
+    if (len % 2 != 0)
+        return false;
+
+    return memcmp(buf, buf + (len / 2), len / 2) == 0;
+}
+
+bool is_repeated_number_twice(long i)
+{
+    char buf[128];
+    snprintf(buf, 128, "%ld", i);
+    int len = strlen(buf);
+
+    for (int run = 1; run <= len / 2; run++) {
+        bool is_repeated = true;
+        for (char* ptr = buf + run; ptr < (buf + len); ptr += run) {
+            if (memcmp(buf, ptr, run) != 0) {
+                is_repeated = false;
+                break;
+            }
+        }
+        if (is_repeated) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void day2(void)
+{
+    lines_t lines = read_input(2, false);
+    char* ranges = lines.lines[0];
+
+    char* save_ptr = NULL;
+    char* save_ptr_2 = NULL;
+    char* range = strtok_r(ranges, ",", &save_ptr);
+    long sum_repeated = 0;
+    long sum_repeated_twice = 0;
+    while (range != NULL) {
+        // printf("Handling range: %s\n", range);
+
+        char* range_clone = strdup(range);
+        char* from_str = strtok_r(range, "-", &save_ptr_2);
+        char* to_str = strtok_r(NULL, "-", &save_ptr_2);
+        long from = atol(from_str);
+        long to = atol(to_str);
+
+        for (long i = from; i <= to; i++) {
+            if (is_repeated_number(i)) {
+                // printf("Found repeated number: %ld in range: %s\n", i, range_clone);
+                sum_repeated += i;
+            }
+
+            if (is_repeated_number_twice(i)) {
+                printf("Found twice-repeated number: %ld in range: %s\n", i, range_clone);
+                sum_repeated_twice += i;
+            }
+        }
+
+        range = strtok_r(NULL, ",", &save_ptr);
+    }
+
+    printf("Total repeated sum (part 1): %ld\n", sum_repeated);
+    printf("Total repeated sum twice (part 2): %ld\n", sum_repeated_twice);
+}
+
+int highest_joltage(char* str)
+{
+    int highest = 0;
+    for (char* first = str; first[1] != '\0'; first++) {
+        for (char* second = first + 1; *second != '\0'; second++) {
+            int joltage = (*first - '0') * 10 + *second - '0';
+            // printf("Calculated joltage between %c and %c to be: %d\n", *first, *second, joltage);
+            if (joltage > highest) {
+                highest = joltage;
+            }
+        }
+    }
+    return highest;
+}
+
+int64_t highest_joltage_12(char* str, int remaining_pos, int64_t current_sum)
+{
+    if (remaining_pos == 0)
+        return current_sum;
+    if ((int)strlen(str) < remaining_pos)
+        return -1;
+
+    int64_t highest_sum = current_sum;
+    for (char* c = str; c[0] != '\0'; c++) {
+        int64_t candidate_sum = highest_joltage_12(c + 1, remaining_pos - 1, current_sum * 10 + c[0] - '0');
+        if (candidate_sum > highest_sum)
+            highest_sum = candidate_sum;
+    }
+
+    return highest_sum;
+}
+
+void day3(void)
+{
+    lines_t lines = read_input(3, false);
+    int total_joltage = 0;
+    int64_t total_joltage_12 = 0;
+    for (int i = 0; i < lines.count; i++) {
+        int joltage = highest_joltage(lines.lines[i]);
+        int64_t joltage_12 = highest_joltage_12(lines.lines[i], 12, 0);
+        printf("Calculated joltage %d for line: %s\n", joltage, lines.lines[i]);
+        printf("Calculated 12 joltage %lld for line: %s\n", joltage_12, lines.lines[i]);
+        total_joltage += joltage;
+        total_joltage_12 += joltage_12;
+    }
+    printf("Summed joltage (part 1): %d\n", total_joltage);
+    printf("Summed joltage (part 2): %llu\n", total_joltage_12);
+}
+
+int main(void)
+{
+    printf("Hello world!\n");
+    // day1();
+    // day2();
+    day3();
+    return 0;
+}
