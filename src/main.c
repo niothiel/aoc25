@@ -55,6 +55,12 @@ lines_t* clone_lines(lines_t* lines)
     return new_lines;
 }
 
+void lines_free(lines_t* lines) {
+    for(int i = 0; i < lines->count; i++)
+        free(lines->lines[i]);
+    free(lines);
+}
+
 int parse_rotation(char* line)
 {
     int count = atoi(line + 1);
@@ -368,14 +374,15 @@ void day5(void)
 
 int64_t get_column_number(lines_t* lines, int column_offset)
 {
-    if(column_offset >= (int)strlen(lines->lines[0]))
+    if (column_offset >= (int)strlen(lines->lines[0]))
         return -1;
-    
+
     int64_t number = 0;
     bool found_number = false;
-    for(int i = 0; i < lines->count - 1; i++) {
+    for (int i = 0; i < lines->count - 1; i++) {
         char c = lines->lines[i][column_offset];
-        if(c == ' ') continue;
+        if (c == ' ')
+            continue;
         found_number = true;
         number = number * 10 + (c - '0');
     }
@@ -390,7 +397,7 @@ void day6(void)
     // Calculate the number of columns and allocate.
     int column_count = 0;
     char* first_line = strdup(lines.lines[0]);
-    for(char* token = strtok(first_line, " "); token; token = strtok(NULL, " "))
+    for (char* token = strtok(first_line, " "); token; token = strtok(NULL, " "))
         column_count++;
     free(first_line);
     int64_t** numbers = (int64_t**)calloc(lines.count - 1, sizeof(*numbers));
@@ -401,8 +408,7 @@ void day6(void)
         numbers[i] = (int64_t*)calloc(column_count, sizeof(*numbers[i]));
         int j = 0;
         char* line = strdup(lines.lines[i]);
-        for(char* token = strtok(line, " "); token; token = strtok(NULL, " ")) {
-            printf("Writing to column: %d\n", j);
+        for (char* token = strtok(line, " "); token; token = strtok(NULL, " ")) {
             numbers[i][j] = strtoll(token, NULL, 10);
             j++;
         }
@@ -413,48 +419,46 @@ void day6(void)
     int j = 0;
     int64_t grand_total = 0;
     char* op_line = strdup(lines.lines[lines.count - 1]);
-    for(char* token = strtok(op_line, " "); token; token = strtok(NULL, " ")) {
+    for (char* token = strtok(op_line, " "); token; token = strtok(NULL, " ")) {
         int64_t col_total = numbers[0][j];
-        for(int i = 1; i < lines.count - 1; i++) {
+        for (int i = 1; i < lines.count - 1; i++) {
             int64_t value = numbers[i][j];
             // printf("Processing value: %d\n", value);
-            if(*token == '*') {
+            if (*token == '*') {
                 col_total *= value;
             } else if (*token == '+') {
                 col_total += value;
             }
         }
-        printf("Column total for col: %d is: %lld\n", j, col_total);
+        // printf("Column total for col: %d is: %lld\n", j, col_total);
         grand_total += col_total;
         j++;
     }
     free(op_line);
     printf("Individual problem totals (part 1): %lld\n", grand_total);
 
-    for(int i = 0; i < lines.count; i++) {
-        printf("The line before part 2: START|%s|END\n", lines.lines[i]);
-    }
-
     op_line = lines.lines[lines.count - 1];
     char* o = op_line;
     int64_t grand_total_p2 = 0;
-    while(*o != '\0') {
+    while (*o != '\0') {
         // Skip till the next operand.
-        while(*o != '\0' && *o == ' ') o++;
-        if(*o == '\0')
+        while (*o != '\0' && *o == ' ')
+            o++;
+        if (*o == '\0')
             break;
 
         int column_offset = o - op_line;
         int64_t column_number = get_column_number(&lines, column_offset);
         int64_t column_total = column_number;
-        printf("Got column number: %lld at offset: %d\n", column_number, column_offset);
+        // printf("Got column number: %lld at offset: %d\n", column_number, column_offset);
 
-        while(column_number != -1) {
+        while (column_number != -1) {
             column_offset++;
             column_number = get_column_number(&lines, column_offset);
-            if(column_number == -1) continue;
-            printf("Got column number: %lld at offset: %d\n", column_number, column_offset);
-            if(*o == '+')
+            if (column_number == -1)
+                continue;
+            // printf("Got column number: %lld at offset: %d\n", column_number, column_offset);
+            if (*o == '+')
                 column_total += column_number;
             else if (*o == '*')
                 column_total *= column_number;
@@ -465,6 +469,55 @@ void day6(void)
     printf("RTL problem totals (part 2): %lld\n", grand_total_p2);
 }
 
+void day7(void)
+{
+    lines_t lines = read_input(7, false);
+    int splitters_hit = 0;
+    uint64_t* paths = (uint64_t*)calloc(strlen(lines.lines[0]), sizeof(*paths));
+    
+    for (int i = 0; i < lines.count - 1; i++) {
+        printf("Processing line %3d: %s Starting Paths: ", i, lines.lines[i]);
+        for(int i = 0; i < (int)strlen(lines.lines[0]); i++) printf("%llx", paths[i]);
+        printf("\n");
+        uint64_t* next_paths = (uint64_t*)calloc(strlen(lines.lines[0]), sizeof(*paths));
+        for (int j = 0; j < (int)strlen(lines.lines[i]); j++) {
+            char c = lines.lines[i][j];
+            switch (c) {
+            case 'S':
+                lines.lines[i + 1][j] = '|';
+                next_paths[j] = 1;
+                break;
+            case '|':
+                if (lines.lines[i + 1][j] != '^') {
+                    lines.lines[i + 1][j] = '|';
+                    next_paths[j] += paths[j];
+                } else {
+                    splitters_hit++;
+                    lines.lines[i + 1][j - 1] = '|';
+                    lines.lines[i + 1][j + 1] = '|';
+                    next_paths[j - 1] += paths[j];
+                    next_paths[j + 1] += paths[j];
+                }
+                break;
+            }
+        }
+        uint64_t* old_paths = paths;
+        paths = next_paths;
+        free(old_paths);
+    }
+    printf("Final paths: ");
+    for(int i = 0; i < (int)strlen(lines.lines[0]); i++) printf("%llx", paths[i]);
+    printf("\n");
+
+    printf("Total number of splits (part 1): %d\n", splitters_hit);
+    
+    uint64_t sum = 0;
+    for(int i = 0; i < (int)strlen(lines.lines[0]); i++) {
+        sum += paths[i];
+    }
+    printf("Total number of timelines (part 2): %llu\n", sum);
+}
+
 int main(void)
 {
     printf("Hello world!\n");
@@ -473,6 +526,7 @@ int main(void)
     // day3();
     // day4();
     // day5();
-    day6();
+    // day6();
+    day7();
     return 0;
 }
