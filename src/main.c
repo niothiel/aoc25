@@ -55,8 +55,9 @@ lines_t* clone_lines(lines_t* lines)
     return new_lines;
 }
 
-void lines_free(lines_t* lines) {
-    for(int i = 0; i < lines->count; i++)
+void lines_free(lines_t* lines)
+{
+    for (int i = 0; i < lines->count; i++)
         free(lines->lines[i]);
     free(lines);
 }
@@ -474,10 +475,11 @@ void day7(void)
     lines_t lines = read_input(7, false);
     int splitters_hit = 0;
     uint64_t* paths = (uint64_t*)calloc(strlen(lines.lines[0]), sizeof(*paths));
-    
+
     for (int i = 0; i < lines.count - 1; i++) {
         printf("Processing line %3d: %s Starting Paths: ", i, lines.lines[i]);
-        for(int i = 0; i < (int)strlen(lines.lines[0]); i++) printf("%llx", paths[i]);
+        for (int i = 0; i < (int)strlen(lines.lines[0]); i++)
+            printf("%llx", paths[i]);
         printf("\n");
         uint64_t* next_paths = (uint64_t*)calloc(strlen(lines.lines[0]), sizeof(*paths));
         for (int j = 0; j < (int)strlen(lines.lines[i]); j++) {
@@ -506,16 +508,204 @@ void day7(void)
         free(old_paths);
     }
     printf("Final paths: ");
-    for(int i = 0; i < (int)strlen(lines.lines[0]); i++) printf("%llx", paths[i]);
+    for (int i = 0; i < (int)strlen(lines.lines[0]); i++)
+        printf("%llx", paths[i]);
     printf("\n");
 
     printf("Total number of splits (part 1): %d\n", splitters_hit);
-    
+
     uint64_t sum = 0;
-    for(int i = 0; i < (int)strlen(lines.lines[0]); i++) {
+    for (int i = 0; i < (int)strlen(lines.lines[0]); i++) {
         sum += paths[i];
     }
     printf("Total number of timelines (part 2): %llu\n", sum);
+}
+
+typedef struct {
+    uint64_t x;
+    uint64_t y;
+    uint64_t z;
+} position_t;
+
+void position_parse(char* line, position_t* out)
+{
+    char* x_str = strtok(line, ",");
+    char* y_str = strtok(NULL, ",");
+    char* z_str = strtok(NULL, ",");
+
+    out->x = strtoull(x_str, NULL, 10);
+    out->y = strtoull(y_str, NULL, 10);
+    out->z = strtoull(z_str, NULL, 10);
+}
+
+uint64_t position_distance(position_t* a, position_t* b)
+{
+    uint64_t result = 0;
+    result += (a->x - b->x) * (a->x - b->x);
+    result += (a->y - b->y) * (a->y - b->y);
+    result += (a->z - b->z) * (a->z - b->z);
+    return result;
+}
+
+typedef struct {
+    int* position_indexes;
+    int position_count;
+} circuit_t;
+
+void circuit_init(circuit_t* c, int capacity)
+{
+    c->position_indexes = (int*)calloc(capacity, sizeof(*c->position_indexes));
+    c->position_count = 0;
+}
+
+void circuit_position_push(circuit_t* c, int position_index)
+{
+    c->position_indexes[c->position_count++] = position_index;
+}
+
+circuit_t* circuit_for_index(circuit_t* circuits, int circuits_count, int index)
+{
+    for (int i = 0; i < circuits_count; i++) {
+        circuit_t* circuit = &circuits[i];
+        for (int j = 0; j < circuit->position_count; j++) {
+            if (circuit->position_indexes[j] == index)
+                return circuit;
+        }
+    }
+    return NULL;
+}
+
+void circuit_merge_by_index(circuit_t* circuits, int circuits_count, int a_index, int b_index)
+{
+    circuit_t* a_circuit = circuit_for_index(circuits, circuits_count, a_index);
+    circuit_t* b_circuit = circuit_for_index(circuits, circuits_count, b_index);
+
+    // Don't merge them if they're already on the same circuit.
+    if (a_circuit == b_circuit)
+        return;
+
+    for (int i = 0; i < b_circuit->position_count; i++) {
+        a_circuit->position_indexes[a_circuit->position_count++] = b_circuit->position_indexes[i];
+    }
+    b_circuit->position_count = 0;
+}
+
+typedef struct {
+    int a_index;
+    int b_index;
+} connection_t;
+
+bool connection_is_already_connected(connection_t* connections, int connections_count, int a_index, int b_index)
+{
+    for (int i = 0; i < connections_count; i++) {
+        connection_t* conn = &connections[i];
+        if (conn->a_index == a_index && conn->b_index == b_index)
+            return true;
+        if (conn->a_index == b_index && conn->b_index == a_index)
+            return true;
+    }
+    return false;
+}
+
+int circuit_compare(const void* a, const void* b) {
+    circuit_t* a_c = (circuit_t*)a;
+    circuit_t* b_c = (circuit_t*)b;
+    
+    return b_c->position_count - a_c->position_count;
+}
+
+void day8(void)
+{
+    bool is_practice = false;
+    int shortest_connections_count = is_practice ? 10 : 1000; 
+    lines_t lines = read_input(8, is_practice);
+    position_t* positions = (position_t*)calloc(lines.count, sizeof(*positions));
+    circuit_t* circuits = (circuit_t*)calloc(lines.count, sizeof(*positions));
+    connection_t* connections = (connection_t*)calloc(10 * lines.count, sizeof(*connections));
+    int connections_count = 0;
+
+    for (int i = 0; i < lines.count; i++) {
+        position_parse(lines.lines[i], &positions[i]);
+        circuit_init(&circuits[i], lines.count);
+        circuit_position_push(&circuits[i], i);
+        printf("Got parsed position: %llu, %llu, %llu\n", positions[i].x, positions[i].y, positions[i].z);
+    }
+
+    for (int cnt = 0; cnt < shortest_connections_count; cnt++) {
+        // Find the two positions to merge assuming they aren't already directly connected.
+        uint64_t best_distance = 9999999999999;
+        int best_a_pos = -1;
+        int best_b_pos = -1;
+        for (int i = 0; i < lines.count; i++) {
+            position_t* i_pos = &positions[i];
+            for (int j = i + 1; j < lines.count; j++) {
+                position_t* j_pos = &positions[j];
+                uint64_t distance = position_distance(i_pos, j_pos);
+                if (distance < best_distance && !connection_is_already_connected(connections, connections_count, i, j)) {
+                    best_a_pos = i;
+                    best_b_pos = j;
+                    best_distance = distance;
+                }
+            }
+        }
+
+        // Mark the direct connection and merge the circuits (if they aren't on the same circuit).
+        position_t* i_pos = &positions[best_a_pos];
+        position_t* j_pos = &positions[best_b_pos];
+        printf(
+            "Connecting two circuits: %llu, %llu, %llu (%d) -> %llu, %llu, %llu (%d). Distance: %llu\n",
+            i_pos->x, i_pos->y, i_pos->z, best_a_pos, j_pos->x, j_pos->y, j_pos->z, best_b_pos, best_distance);
+        connections[connections_count++] = (connection_t) { .a_index = best_a_pos, .b_index = best_b_pos };
+        circuit_merge_by_index(circuits, lines.count, best_a_pos, best_b_pos);
+    }
+    
+    qsort(circuits, lines.count, sizeof(*circuits), circuit_compare);
+    int total = 1;
+    for(int i = 0; i < 3; i++) {
+        total *= circuits[i].position_count;
+    }
+    printf("Three largest circuit multiplied (part 1): %d\n", total);
+    
+    while(true) {
+        // Find the two positions to merge assuming they aren't already directly connected.
+        uint64_t best_distance = 9999999999999;
+        int best_a_pos = -1;
+        int best_b_pos = -1;
+        for (int i = 0; i < lines.count; i++) {
+            position_t* i_pos = &positions[i];
+            for (int j = i + 1; j < lines.count; j++) {
+                position_t* j_pos = &positions[j];
+                uint64_t distance = position_distance(i_pos, j_pos);
+                if (distance < best_distance && !connection_is_already_connected(connections, connections_count, i, j)) {
+                    best_a_pos = i;
+                    best_b_pos = j;
+                    best_distance = distance;
+                }
+            }
+        }
+        
+        // Mark the direct connection and merge the circuits (if they aren't on the same circuit).
+        position_t* i_pos = &positions[best_a_pos];
+        position_t* j_pos = &positions[best_b_pos];
+        printf(
+            "Connecting two circuits: %llu, %llu, %llu (%d) -> %llu, %llu, %llu (%d). Distance: %llu\n",
+            i_pos->x, i_pos->y, i_pos->z, best_a_pos, j_pos->x, j_pos->y, j_pos->z, best_b_pos, best_distance);
+        connections[connections_count++] = (connection_t) { .a_index = best_a_pos, .b_index = best_b_pos };
+        circuit_merge_by_index(circuits, lines.count, best_a_pos, best_b_pos);
+        
+        int active_circuit_count = 0;
+        for(int i = 0; i < lines.count; i++)
+            if(circuits[i].position_count > 0)
+                active_circuit_count++;
+        printf("Active circuit count: %d\n", active_circuit_count);
+        if(active_circuit_count == 1)
+            break;
+    }
+    
+    connection_t last_conn = connections[connections_count - 1];
+    uint64_t mult = positions[last_conn.a_index].x * positions[last_conn.b_index].x;
+    printf("Last connection made was: %d to %d\n", last_conn.a_index, last_conn.b_index);
+    printf("Last two junction boxes multiplied (part 2): %llu\n", mult);
 }
 
 int main(void)
@@ -527,6 +717,7 @@ int main(void)
     // day4();
     // day5();
     // day6();
-    day7();
+    // day7();
+    day8();
     return 0;
 }
