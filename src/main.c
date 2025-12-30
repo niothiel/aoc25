@@ -182,14 +182,17 @@ int64_t highest_joltage_12(char* str, int remaining_pos, int64_t current_sum)
     if ((int)strlen(str) < remaining_pos)
         return -1;
 
-    int64_t highest_sum = current_sum;
-    for (char* c = str; c[0] != '\0'; c++) {
-        int64_t candidate_sum = highest_joltage_12(c + 1, remaining_pos - 1, current_sum * 10 + c[0] - '0');
-        if (candidate_sum > highest_sum)
-            highest_sum = candidate_sum;
+    int64_t highest_num = *str - '0';
+    char* highest_pos = str;
+    for (char* c = str; c[0] != '\0' && (int)strlen(c) >= remaining_pos; c++) {
+        int64_t current_num = *c - '0';
+        if(current_num > highest_num) {
+            highest_num = current_num;
+            highest_pos = c;
+        }
     }
 
-    return highest_sum;
+    return highest_joltage_12(highest_pos + 1, remaining_pos - 1, current_sum * 10 + highest_num);
 }
 
 void day3(void)
