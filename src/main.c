@@ -352,18 +352,117 @@ void day5(void)
     for (i = 0; i < ranges_count; i++) {
         range_t range = ranges[i];
         if (ingredient_id > range.end) {
-            printf("Skipping range:   %15llu-%15llu (cur: %15llu). Larger than range.\n", range.start, range.end, ingredient_id);
+            // printf("Skipping range:   %15llu-%15llu (cur: %15llu). Larger than range.\n", range.start, range.end, ingredient_id);
             continue;
         }
         if (ingredient_id < range.start)
             ingredient_id = range.start;
         uint64_t count = range.end - ingredient_id + 1;
         all_fresh_count += count;
-        printf("Processing range: %15llu-%15llu (cur: %15llu). Calculated count: %15llu. Running Total: %15llu\n", range.start, range.end, ingredient_id, count, all_fresh_count);
+        // printf("Processing range: %15llu-%15llu (cur: %15llu). Calculated count: %15llu. Running Total: %15llu\n", range.start, range.end, ingredient_id, count, all_fresh_count);
         ingredient_id = range.end + 1;
     }
 
     printf("All fresh ingredients (part 2): %llu\n", all_fresh_count);
+}
+
+int64_t get_column_number(lines_t* lines, int column_offset)
+{
+    if(column_offset >= (int)strlen(lines->lines[0]))
+        return -1;
+    
+    int64_t number = 0;
+    bool found_number = false;
+    for(int i = 0; i < lines->count - 1; i++) {
+        char c = lines->lines[i][column_offset];
+        if(c == ' ') continue;
+        found_number = true;
+        number = number * 10 + (c - '0');
+    }
+
+    return found_number ? number : -1;
+}
+
+void day6(void)
+{
+    lines_t lines = read_input(6, false);
+
+    // Calculate the number of columns and allocate.
+    int column_count = 0;
+    char* first_line = strdup(lines.lines[0]);
+    for(char* token = strtok(first_line, " "); token; token = strtok(NULL, " "))
+        column_count++;
+    free(first_line);
+    int64_t** numbers = (int64_t**)calloc(lines.count - 1, sizeof(*numbers));
+
+    // Parse.
+    for (int i = 0; i < lines.count - 1; i++) {
+        // printf("Processing line: %d: %s\n", i, lines.lines[i]);
+        numbers[i] = (int64_t*)calloc(column_count, sizeof(*numbers[i]));
+        int j = 0;
+        char* line = strdup(lines.lines[i]);
+        for(char* token = strtok(line, " "); token; token = strtok(NULL, " ")) {
+            printf("Writing to column: %d\n", j);
+            numbers[i][j] = strtoll(token, NULL, 10);
+            j++;
+        }
+        free(line);
+    }
+
+    // Handle the calculations (part 1)
+    int j = 0;
+    int64_t grand_total = 0;
+    char* op_line = strdup(lines.lines[lines.count - 1]);
+    for(char* token = strtok(op_line, " "); token; token = strtok(NULL, " ")) {
+        int64_t col_total = numbers[0][j];
+        for(int i = 1; i < lines.count - 1; i++) {
+            int64_t value = numbers[i][j];
+            // printf("Processing value: %d\n", value);
+            if(*token == '*') {
+                col_total *= value;
+            } else if (*token == '+') {
+                col_total += value;
+            }
+        }
+        printf("Column total for col: %d is: %lld\n", j, col_total);
+        grand_total += col_total;
+        j++;
+    }
+    free(op_line);
+    printf("Individual problem totals (part 1): %lld\n", grand_total);
+
+    for(int i = 0; i < lines.count; i++) {
+        printf("The line before part 2: START|%s|END\n", lines.lines[i]);
+    }
+
+    op_line = lines.lines[lines.count - 1];
+    char* o = op_line;
+    int64_t grand_total_p2 = 0;
+    while(*o != '\0') {
+        // Skip till the next operand.
+        while(*o != '\0' && *o == ' ') o++;
+        if(*o == '\0')
+            break;
+
+        int column_offset = o - op_line;
+        int64_t column_number = get_column_number(&lines, column_offset);
+        int64_t column_total = column_number;
+        printf("Got column number: %lld at offset: %d\n", column_number, column_offset);
+
+        while(column_number != -1) {
+            column_offset++;
+            column_number = get_column_number(&lines, column_offset);
+            if(column_number == -1) continue;
+            printf("Got column number: %lld at offset: %d\n", column_number, column_offset);
+            if(*o == '+')
+                column_total += column_number;
+            else if (*o == '*')
+                column_total *= column_number;
+        }
+        o++;
+        grand_total_p2 += column_total;
+    }
+    printf("RTL problem totals (part 2): %lld\n", grand_total_p2);
 }
 
 int main(void)
@@ -373,6 +472,7 @@ int main(void)
     // day2();
     // day3();
     // day4();
-    day5();
+    // day5();
+    day6();
     return 0;
 }
