@@ -12,3 +12,4 @@ typedef struct {
 
 void queue_push(queue_t* q, void* value);
 void* queue_pop(queue_t* q);
+int queue_size(queue_t* q);

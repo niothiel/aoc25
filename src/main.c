@@ -986,35 +986,37 @@ typedef struct {
     int index;
 } machine_t;
 
-char* make_filled_string(char c, int count) {
+char* make_filled_string(char c, int count)
+{
     char* str = (char*)malloc(count * sizeof(str) + 1);
     memset(str, c, count);
     str[count] = '\0';
     return str;
 }
 
-void machine_parse(char* line, machine_t* machine) {
+void machine_parse(char* line, machine_t* machine)
+{
     machine->buttons = NULL;
     machine->button_energies = NULL;
     machine->buttons_count = 0;
-    
+
     char* whitespace_ptr = NULL;
-    for(char* fragment = strtok_r(line, " ", &whitespace_ptr); fragment; fragment = strtok_r(NULL, " ", &whitespace_ptr)) {
+    for (char* fragment = strtok_r(line, " ", &whitespace_ptr); fragment; fragment = strtok_r(NULL, " ", &whitespace_ptr)) {
         char first = *fragment;
-        if(first == '[') {
+        if (first == '[') {
             machine->expected_state = strdup(fragment + 1);
             machine->expected_state[strlen(machine->expected_state) - 1] = '\0';
         } else if (first == '(') {
             char* button_str = strdup(fragment + 1);
             button_str[strlen(button_str) - 1] = '\0';
-            
-            if(machine->buttons == NULL) {
+
+            if (machine->buttons == NULL) {
                 machine->buttons = (char**)calloc(100, sizeof(*machine->buttons));
             }
-            
+
             machine->buttons[machine->buttons_count] = make_filled_string('.', strlen(machine->expected_state));
             char* n_state = NULL;
-            for(char* n_str = strtok_r(button_str, ",", &n_state); n_str; n_str = strtok_r(NULL, ",", &n_state)) {
+            for (char* n_str = strtok_r(button_str, ",", &n_state); n_str; n_str = strtok_r(NULL, ",", &n_state)) {
                 int n = atoi(n_str);
                 machine->buttons[machine->buttons_count][n] = '#';
             }
@@ -1023,9 +1025,9 @@ void machine_parse(char* line, machine_t* machine) {
             char* energy_str = strdup(fragment + 1);
             energy_str[strlen(energy_str) - 1] = '\0';
             machine->button_energies = (int*)calloc(strlen(machine->expected_state), sizeof(*machine->button_energies));
-            int i = 0; 
+            int i = 0;
             char* n_state = NULL;
-            for(char* n_str = strtok_r(fragment, ",", &n_state); n_str; n_str = strtok_r(NULL, ",", &n_state)) {
+            for (char* n_str = strtok_r(fragment, ",", &n_state); n_str; n_str = strtok_r(NULL, ",", &n_state)) {
                 int n = atoi(n_str);
                 machine->button_energies[i] = n;
             }
@@ -1039,8 +1041,8 @@ void machine_parse(char* line, machine_t* machine) {
 char* apply_button_pushes(char* state, char* button)
 {
     char* new_state = strdup(state);
-    for(int i = 0; i < (int)strlen(state); i++) {
-        if(button[i] == '#') {
+    for (int i = 0; i < (int)strlen(state); i++) {
+        if (button[i] == '#') {
             new_state[i] = new_state[i] == '.' ? '#' : '.';
         }
     }
@@ -1065,12 +1067,12 @@ typedef struct {
 
 int sum_pushes(int* button_pushes, int button_pushes_count)
 {
-    if(button_pushes == NULL) {
+    if (button_pushes == NULL) {
         return 99999999;
     }
-    
+
     int sum = 0;
-    for(int i = 0; i < button_pushes_count; i++) {
+    for (int i = 0; i < button_pushes_count; i++) {
         sum += button_pushes[i];
     }
     return sum;
@@ -1078,29 +1080,29 @@ int sum_pushes(int* button_pushes, int button_pushes_count)
 
 int* search_states(machine_t* machine)
 {
-    queue_t q = {0};
+    queue_t q = { 0 };
     search_record_t* initial_record = (search_record_t*)malloc(sizeof(*initial_record));
-    *initial_record = (search_record_t){
-        .state=make_filled_string('.', strlen(machine->expected_state)),
-        .button_pushes=(int*)calloc(machine->buttons_count, sizeof(int)),
-        .depth=0,
-        .last_button_push=-1,
+    *initial_record = (search_record_t) {
+        .state = make_filled_string('.', strlen(machine->expected_state)),
+        .button_pushes = (int*)calloc(machine->buttons_count, sizeof(int)),
+        .depth = 0,
+        .last_button_push = -1,
     };
     queue_push(&q, initial_record);
     int* best_button_pushes = NULL;
     int best_button_pushes_sum = 99999999;
-    
-    while(true) {
+
+    while (true) {
         search_record_t* rec = queue_pop(&q);
-        if(rec == NULL) {
+        if (rec == NULL) {
             break;
         }
         int current_sum = sum_pushes(rec->button_pushes, machine->buttons_count);
-        if(current_sum > best_button_pushes_sum)
+        if (current_sum > best_button_pushes_sum)
             continue;
-        
-        if(strcmp(rec->state, machine->expected_state) == 0) {
-            if(best_button_pushes_sum > current_sum) {
+
+        if (strcmp(rec->state, machine->expected_state) == 0) {
+            if (best_button_pushes_sum > current_sum) {
                 int byte_count = machine->buttons_count * sizeof(*rec->button_pushes);
                 best_button_pushes = (int*)malloc(byte_count);
                 memcpy(best_button_pushes, rec->button_pushes, byte_count);
@@ -1108,19 +1110,19 @@ int* search_states(machine_t* machine)
                 continue;
             }
         }
-        
-        for(int i = rec->last_button_push + 1; i < machine->buttons_count; i++) {
+
+        for (int i = rec->last_button_push + 1; i < machine->buttons_count; i++) {
             char* button = machine->buttons[i];
             printf("[id: %d target: %s current: %s] Investigating button %s (%2d) (current button presses: %d).\n", machine->index, machine->expected_state, rec->state, button, i, current_sum);
             char* new_state = apply_button_pushes(rec->state, button);
             int* new_button_pushes = increment_button_pushes(rec->button_pushes, machine->buttons_count, i);
-            
+
             search_record_t* new_record = (search_record_t*)malloc(sizeof(*new_record));
-            *new_record = (search_record_t){
-                .state=new_state,
-                .button_pushes=new_button_pushes,
-                .depth=rec->depth + 1,
-                .last_button_push=i,
+            *new_record = (search_record_t) {
+                .state = new_state,
+                .button_pushes = new_button_pushes,
+                .depth = rec->depth + 1,
+                .last_button_push = i,
             };
             queue_push(&q, new_record);
         }
@@ -1133,23 +1135,22 @@ void day10(void)
 {
     lines_t lines = read_input(10, false);
     int total_sum = 0;
-    int total_sum_p2 = 0;
-    for(int i = 0; i < lines.count; i++) {
-        machine_t machine = {0};
+    for (int i = 0; i < lines.count; i++) {
+        machine_t machine = { 0 };
         printf("Searching solutions for: %s\n", lines.lines[i]);
         machine_parse(lines.lines[i], &machine);
         machine.index = i;
         char* initial_state = make_filled_string('.', strlen(machine.expected_state));
         int* button_pushes = (int*)calloc(machine.buttons_count, sizeof(*button_pushes));
         int* final_button_pushes = search_states(&machine);
-        
+
         free(initial_state);
         free(button_pushes);
-        
-        if(final_button_pushes != NULL) {
+
+        if (final_button_pushes != NULL) {
             int machine_sum = 0;
             printf("Final buttons:\n");
-            for(int i = 0; i < machine.buttons_count; i++) {
+            for (int i = 0; i < machine.buttons_count; i++) {
                 printf("%d ", final_button_pushes[i]);
                 machine_sum += final_button_pushes[i];
             }
@@ -1158,13 +1159,133 @@ void day10(void)
         } else {
             printf("ERROR: Did not get a result for machine index: %d\n", i);
         }
-        
-        int machine_sum_p2 = day10_p2(machine);
-        total_sum_p2 += machine_sum_p2;
     }
     printf("Total sum across all machines (part 1): %d\n", total_sum);
     // Solved via python because Z3 is a pita.
     printf("Total sum across all machines with joltage (part 2): %d\n", 18960);
+}
+
+typedef struct server_node_t {
+    char* label;
+    struct server_node_t** outputs;
+    int outputs_count;
+} server_node_t;
+
+server_node_t* server_node_by_label(server_node_t* nodes, int* nodes_count, char* label)
+{
+    for (int i = 0; i < *nodes_count; i++) {
+        if (strcmp(nodes[i].label, label) == 0) {
+            return &nodes[i];
+        }
+    }
+    server_node_t new_node = {
+        .label = label,
+        .outputs = (server_node_t**)calloc(30, sizeof(*new_node.outputs)),
+        .outputs_count = 0,
+    };
+    nodes[*nodes_count] = new_node;
+    *nodes_count += 1;
+    return &nodes[*nodes_count - 1];
+}
+
+server_node_t* build_graph(lines_t lines, int* count_out)
+{
+    // Parse all the nodes and build a graph.
+    server_node_t* server_nodes = (server_node_t*)calloc(10000, sizeof(*server_nodes));
+    int server_nodes_count = 0;
+    for (int i = 0; i < lines.count; i++) {
+        server_node_t* current_node = NULL;
+        for (char* fragment = strtok(lines.lines[i], " "); fragment; fragment = strtok(NULL, " ")) {
+            if (fragment[strlen(fragment) - 1] == ':') {
+                char* label = strdup(fragment);
+                label[strlen(label) - 1] = '\0';
+                current_node = server_node_by_label(server_nodes, &server_nodes_count, label);
+            } else {
+                server_node_t* child_node = server_node_by_label(server_nodes, &server_nodes_count, strdup(fragment));
+                current_node->outputs[current_node->outputs_count++] = child_node;
+            }
+        }
+    }
+    *count_out = server_nodes_count;
+    return server_nodes;
+}
+
+typedef struct {
+    char* label;
+    int64_t count;
+} sum_t;
+
+int64_t count_paths_dfs(server_node_t* node, char* end, sum_t* sums, int* sum_count)
+{
+    if (sums == NULL) {
+        sums = (sum_t*)calloc(1000, sizeof(*sums));
+        *sum_count = 0;
+    }
+
+    if (strcmp(node->label, end) == 0) {
+        return 1;
+    }
+    for (int i = 0; i < *sum_count; i++) {
+        if (strcmp(sums[i].label, node->label) == 0) {
+            return sums[i].count;
+        }
+    }
+
+    int64_t sum = 0;
+    for (int i = 0; i < node->outputs_count; i++) {
+        server_node_t* child_node = node->outputs[i];
+        sum += count_paths_dfs(child_node, end, sums, sum_count);
+    }
+
+    bool found = false;
+    for (int i = 0; i < *sum_count; i++) {
+        if (strcmp(sums[i].label, node->label) == 0) {
+            sums[i].count = sum;
+            found = true;
+        }
+    }
+    if (!found) {
+        sums[*sum_count].label = node->label;
+        sums[*sum_count].count = sum;
+        *sum_count = (*sum_count) + 1;
+    }
+
+    return sum;
+}
+
+void day11(void)
+{
+    lines_t lines = read_input(11, false);
+    int server_nodes_count = -1;
+    server_node_t* server_nodes = build_graph(lines, &server_nodes_count);
+    int sum_count = -1;
+
+    server_node_t* you_node = server_node_by_label(server_nodes, &server_nodes_count, "you");
+    int total_paths = count_paths_dfs(you_node, "out", NULL, &sum_count);
+    printf("Total count of distinct paths: %d\n", total_paths);
+
+    server_node_t* svr_node = server_node_by_label(server_nodes, &server_nodes_count, "svr");
+    char** path = (char**)calloc(1000, sizeof(*path));
+    int64_t srv_to_dac = count_paths_dfs(svr_node, "dac", NULL, &sum_count);
+    int64_t srv_to_fft = count_paths_dfs(svr_node, "fft", NULL, &sum_count);
+    
+    server_node_t* dac_node = server_node_by_label(server_nodes, &server_nodes_count, "dac");
+    server_node_t* fft_node = server_node_by_label(server_nodes, &server_nodes_count, "fft");
+    int64_t dac_to_fft = count_paths_dfs(dac_node, "fft", NULL, &sum_count);
+    int64_t fft_to_dac = count_paths_dfs(fft_node, "dac", NULL, &sum_count);
+    
+    int64_t fft_to_out = count_paths_dfs(fft_node, "out", NULL, &sum_count);
+    int64_t dac_to_out = count_paths_dfs(dac_node, "out", NULL, &sum_count);
+    
+    int64_t total_pt2 = srv_to_dac * dac_to_fft * fft_to_out + srv_to_fft * fft_to_dac * dac_to_out;
+    printf("srv->dac: %lld\n", srv_to_dac);
+    printf("dac->fft: %lld\n", dac_to_fft);
+    printf("fft->out: %lld\n", fft_to_out);
+    printf("srv->fft: %lld\n", srv_to_fft);
+    printf("fft->dac: %lld\n", fft_to_dac);
+    printf("dac->out: %lld\n", dac_to_out);
+    
+    printf("Paths with dac and fft (part 2): %lld\n", total_pt2);
 }
 
 int main(void)
@@ -1179,7 +1300,7 @@ int main(void)
     // day7();
     // day8();
     // day9();
-    day10();
-    day10_p2();
+    // day10();
+    day11();
     return 0;
 }

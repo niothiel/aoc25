@@ -9,5 +9,6 @@
     "program": "$ZED_WORKTREE_ROOT/aoc",
     "request": "launch",
     "adapter": "CodeLLDB",
+    "instance_limit": 1,
   },
 ]
