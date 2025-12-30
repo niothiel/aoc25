@@ -264,7 +264,7 @@ int remove_paper(lines_t* lines)
     }
 
     // Process the removals afterwards.
-    for(int i = 0; i < removals_count; i++) {
+    for (int i = 0; i < removals_count; i++) {
         row_col_t rc = removals[i];
         lines->lines[rc.r][rc.c] = 'x';
     }
@@ -281,11 +281,89 @@ void day4(void)
     int n_removed = -1;
     int total_removed = n_accessible;
 
-    while((n_removed = remove_paper(&lines)) != 0)
+    while ((n_removed = remove_paper(&lines)) != 0)
         total_removed += n_removed;
 
     printf("Total accessible papers (part 1): %d\n", n_accessible);
     printf("Total removed papers (part 2): %d\n", total_removed);
+}
+
+typedef struct {
+    uint64_t start;
+    uint64_t end;
+} range_t;
+
+bool is_fresh(range_t* ranges, int ranges_count, uint64_t ingredient_id)
+{
+    for (int i = 0; i < ranges_count; i++) {
+        range_t range = ranges[i];
+        if (ingredient_id >= range.start && ingredient_id <= range.end) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int range_compare(const void* a, const void* b)
+{
+    const range_t* a_r = (range_t*)a;
+    const range_t* b_r = (range_t*)b;
+
+    if (a_r->start == b_r->start && a_r->end == b_r->end)
+        return 0;
+    if (a_r->start < b_r->start)
+        return -1;
+    return 1;
+}
+
+void day5(void)
+{
+    lines_t lines = read_input(5, false);
+    range_t* ranges = (range_t*)calloc(lines.count, sizeof(*ranges));
+    int ranges_count = 0;
+    int i = 0;
+
+    for (i = 0; i < lines.count; i++) {
+        if (strlen(lines.lines[i]) == 0)
+            break;
+        char* from_str = strtok(lines.lines[i], "-");
+        char* to_str = strtok(NULL, "-");
+        ranges[ranges_count++] = (range_t) {
+            .start = strtoull(from_str, NULL, 10),
+            .end = strtoull(to_str, NULL, 10),
+        };
+        printf("Parsed values: %llu-%llu\n", ranges[ranges_count - 1].start, ranges[ranges_count - 1].end);
+    }
+    i++;
+
+    int fresh_ingredients_count = 0;
+    for (; i < lines.count; i++) {
+        uint64_t ingredient_id = strtoull(lines.lines[i], NULL, 10);
+        if (is_fresh(ranges, ranges_count, ingredient_id)) {
+            fresh_ingredients_count++;
+        }
+    }
+    printf("Total fresh ingredients (part 1): %d\n", fresh_ingredients_count);
+
+    qsort(ranges, ranges_count, sizeof(*ranges), range_compare);
+
+    uint64_t all_fresh_count = 0;
+    uint64_t ingredient_id = 0;
+    for (i = 0; i < ranges_count; i++) {
+        range_t range = ranges[i];
+        if (ingredient_id > range.end) {
+            printf("Skipping range:   %15llu-%15llu (cur: %15llu). Larger than range.\n", range.start, range.end, ingredient_id);
+            continue;
+        }
+        if (ingredient_id < range.start)
+            ingredient_id = range.start;
+        uint64_t count = range.end - ingredient_id + 1;
+        all_fresh_count += count;
+        printf("Processing range: %15llu-%15llu (cur: %15llu). Calculated count: %15llu. Running Total: %15llu\n", range.start, range.end, ingredient_id, count, all_fresh_count);
+        ingredient_id = range.end + 1;
+    }
+
+    printf("All fresh ingredients (part 2): %llu\n", all_fresh_count);
 }
 
 int main(void)
@@ -294,6 +372,7 @@ int main(void)
     // day1();
     // day2();
     // day3();
-    day4();
+    // day4();
+    day5();
     return 0;
 }
